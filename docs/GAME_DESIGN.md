@@ -33,3 +33,6 @@ core/Game, GameLoop, SceneManager; scenes/TitleScene, OptionScene, BattleScene, 
 6. バランス、操作感、バグ修正、最適化。
 
 最優先はタイトルから戦闘、リザルト、タイトルまで一周できること。Phase 2の仮操作はPhase 4で撤去する。
+
+## Phase 3 実装メモ
+移動速度5、加速24、減速32、ジャンプ初速8、重力20、回避速度10、時間0.45秒、仮無敵0.25秒、回避後クールダウン0.2秒。入力方向に旋回し、右スティックでカメラ旋回・上下。敵は静止。攻撃・接触判定はPhase 4。仮WIN/LOSEを維持し、タイトル復帰はOPTIONSに変更。Phase 2の実機テスト8項目はユーザー確認済み。

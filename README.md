@@ -13,9 +13,9 @@ npm run build
 npm run preview
 ```
 初回 npm install で生成される package-lock.json はコミットしてください。
-## Phase 2
+## Phase 3
 タイトル：方向キー/左スティックで選択、×決定。オプション：上下で選択、左右で音量変更、○戻る。音量はlocalStorage保存。
-戦闘テスト：左スティック移動、×ジャンプ、□仮WIN、△仮LOSE、○タイトル。リザルト：×でタイトル。
+戦闘テスト：左スティック移動、右スティックカメラ、×ジャンプ、○回避、□仮WIN、△仮LOSE、OPTIONSタイトル。人型モデルと静止した敵を表示。リザルト：×でタイトル。
 音声有効化のみ画面のボタンをクリックまたはキーボードで操作。BGMや戦闘は後のフェーズで実装。
 ## 公開
 GitHub PagesのSourceをGitHub Actionsに設定。mainへのpushで自動公開。

@@ -23,15 +23,16 @@ export class CharacterModel {
     box(this.body,.18,.12,.18,0,1.67,0,joint);
     box(this.body,.36,.36,.34,0,1.88,0,armor);
     box(this.body,.32,.075,.025,0,1.91,.18,glow);
-    for(const side of [1,-1]){
+    // Local +Z is forward, so anatomical right is -X. Keep the sword arm at index 0.
+    for(const side of [-1,1]){
       const shoulder=new THREE.Group();shoulder.position.set(side*.4,1.56,0);this.body.add(shoulder);this.arms.push(shoulder);
       box(shoulder,.23,.23,.28,0,0,0,armor);
       box(shoulder,.17,.32,.19,0,-.19,0,armor);
       const elbow=new THREE.Group();elbow.position.y=-.38;shoulder.add(elbow);this.elbows.push(elbow);
       box(elbow,.17,.29,.18,0,-.14,0,armor);
       box(elbow,.15,.14,.16,0,-.33,0,joint);
-      if(side===1){
-        const sword=new THREE.Group();sword.position.set(0,-.34,.08);sword.rotation.x=-Math.PI/2;elbow.add(sword);
+      if(side===-1){
+        const sword=new THREE.Group();sword.position.set(0,-.34,.08);sword.rotation.x=Math.PI/2;elbow.add(sword);
         box(sword,.08,.24,.08,0,0,0,joint);
         box(sword,.28,.065,.12,0,.15,0,armor);
         box(sword,.13,.85,.055,0,.61,0,blade);
@@ -54,10 +55,10 @@ export class CharacterModel {
     const raised=heavy?-2.6:-1.4;
     const arm=time<windup?THREE.MathUtils.lerp(-.24,raised,pre):THREE.MathUtils.lerp(THREE.MathUtils.lerp(raised,.9,swing),-.24,recover);
     this.body.rotation.x=THREE.MathUtils.lerp(this.body.rotation.x,time<windup?-.12*pre:.25*(1-recover),a);
-    this.body.rotation.y=THREE.MathUtils.lerp(this.body.rotation.y,time<windup?-.55*pre:.65*(1-recover),a);
+    this.body.rotation.y=THREE.MathUtils.lerp(this.body.rotation.y,time<windup?.55*pre:-.65*(1-recover),a);
     this.body.position.y=THREE.MathUtils.lerp(this.body.position.y,0,a);
     this.arms[0].rotation.x=THREE.MathUtils.lerp(this.arms[0].rotation.x,arm,a);
-    this.arms[0].rotation.z=THREE.MathUtils.lerp(this.arms[0].rotation.z,time<windup?.65:.12,a);
+    this.arms[0].rotation.z=THREE.MathUtils.lerp(this.arms[0].rotation.z,time<windup?-.65:-.12,a);
     this.elbows[0].rotation.x=THREE.MathUtils.lerp(this.elbows[0].rotation.x,-.35,a);
     this.arms[1].rotation.x=THREE.MathUtils.lerp(this.arms[1].rotation.x,-.35,a);
     for(let i=0;i<2;i++){this.legs[i].rotation.x=THREE.MathUtils.lerp(this.legs[i].rotation.x,i===0?-.18:.18,a);this.knees[i].rotation.x=THREE.MathUtils.lerp(this.knees[i].rotation.x,.15,a);}
@@ -83,7 +84,7 @@ export class CharacterModel {
     this.body.position.y=THREE.MathUtils.lerp(this.body.position.y,bob,a);
     for(let i=0;i<2;i++){
       this.arms[i].rotation.x=THREE.MathUtils.lerp(this.arms[i].rotation.x,arm[i],a);
-      this.arms[i].rotation.z=i===0?.12:-.12;
+      this.arms[i].rotation.z=i===0?-.12:.12;
       this.elbows[i].rotation.x=THREE.MathUtils.lerp(this.elbows[i].rotation.x,elbow[i],a);
       this.legs[i].rotation.x=THREE.MathUtils.lerp(this.legs[i].rotation.x,leg[i],a);
       this.knees[i].rotation.x=THREE.MathUtils.lerp(this.knees[i].rotation.x,knee[i],a);

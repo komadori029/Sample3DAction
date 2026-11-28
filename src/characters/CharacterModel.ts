@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-export type Pose = 'idle'|'run'|'jump'|'dodge';
+export type Pose = 'idle'|'run'|'jump'|'dodge'|'attack';
 export class CharacterModel {
   readonly root=new THREE.Group();
   private body=new THREE.Group();
@@ -46,6 +46,22 @@ export class CharacterModel {
       box(knee,.19,.045,.025,0,-.27,.13,glow);
     }
   }
+  animateAttack(dt:number,time:number,windup:number,duration:number,heavy:boolean){
+    const pre=Math.min(1,time/windup), post=Math.min(1,Math.max(0,(time-windup)/Math.max(.01,duration-windup)));
+    const swing=Math.min(1,post*4);
+    const recover=Math.max(0,(post-.45)/.55);
+    const a=1-Math.exp(-dt*28);
+    const raised=heavy?-2.6:-1.4;
+    const arm=time<windup?THREE.MathUtils.lerp(-.24,raised,pre):THREE.MathUtils.lerp(THREE.MathUtils.lerp(raised,.9,swing),-.24,recover);
+    this.body.rotation.x=THREE.MathUtils.lerp(this.body.rotation.x,time<windup?-.12*pre:.25*(1-recover),a);
+    this.body.rotation.y=THREE.MathUtils.lerp(this.body.rotation.y,time<windup?-.55*pre:.65*(1-recover),a);
+    this.body.position.y=THREE.MathUtils.lerp(this.body.position.y,0,a);
+    this.arms[0].rotation.x=THREE.MathUtils.lerp(this.arms[0].rotation.x,arm,a);
+    this.arms[0].rotation.z=THREE.MathUtils.lerp(this.arms[0].rotation.z,time<windup?.65:.12,a);
+    this.elbows[0].rotation.x=THREE.MathUtils.lerp(this.elbows[0].rotation.x,-.35,a);
+    this.arms[1].rotation.x=THREE.MathUtils.lerp(this.arms[1].rotation.x,-.35,a);
+    for(let i=0;i<2;i++){this.legs[i].rotation.x=THREE.MathUtils.lerp(this.legs[i].rotation.x,i===0?-.18:.18,a);this.knees[i].rotation.x=THREE.MathUtils.lerp(this.knees[i].rotation.x,.15,a);}
+  }
   animate(dt:number,pose:Pose,speed=0){
     this.phase+=dt*(pose==='run'?7+speed:3);
     const wave=Math.sin(this.phase);
@@ -62,6 +78,7 @@ export class CharacterModel {
       lean=.55;bob=-.20;leg[0]=-.75;leg[1]=.35;knee[0]=1.15;knee[1]=.65;arm[0]=.3;arm[1]=-.8;
     }else{bob=Math.sin(this.phase)*.018;}
     const a=1-Math.exp(-dt*18);
+    this.body.rotation.y=THREE.MathUtils.lerp(this.body.rotation.y,0,a);
     this.body.rotation.x=THREE.MathUtils.lerp(this.body.rotation.x,lean,a);
     this.body.position.y=THREE.MathUtils.lerp(this.body.position.y,bob,a);
     for(let i=0;i<2;i++){

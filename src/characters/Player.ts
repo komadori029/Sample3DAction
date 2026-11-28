@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import {Movement as M} from '../config/GameConfig';
 import {Pad,type InputFrame} from '../input/GamepadInput';
 import {CharacterModel,type Pose} from './CharacterModel';
+import {Attack,Attacks,type AttackData} from '../combat/AttackData';
+import {MaxHP} from '../combat/CombatSystem';
 export class Player {
+  hp=MaxHP;
+  private attack?:Attack;
   readonly model=new CharacterModel();
   readonly velocity=new THREE.Vector3();
   private direction=new THREE.Vector3();
@@ -19,6 +23,17 @@ export class Player {
     const right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
     this.direction.copy(right).multiplyScalar(p.x).addScaledVector(forward,-p.z);
     this.cooldown=Math.max(0,this.cooldown-dt);
+    if(!this.attack&&this.grounded&&this.dodgeTime<=0&&!p.pressed(Pad.circle)&&!p.pressed(Pad.cross)&&(p.pressed(Pad.square)||p.pressed(Pad.triangle))){
+      this.attack=new Attack(p.pressed(Pad.triangle)?Attacks.strong:Attacks.weak);
+      if(this.direction.lengthSq()>.001)this.model.root.rotation.y=Math.atan2(this.direction.x,this.direction.z);
+      this.velocity.set(0,0,0);
+    }
+    if(this.attack){
+      const a=this.attack;const hit:AttackData|undefined=a.advance(dt)?a.data:undefined;
+      this.pose='attack';this.model.animateAttack(dt,a.elapsed,a.data.windup,a.data.duration,a.data===Attacks.strong);
+      if(a.done)this.attack=undefined;
+      return {jumped:false,dodged:false,hit};
+    }
     let jumped=false,dodged=false;
     if(p.pressed(Pad.circle)&&this.grounded&&this.dodgeTime<=0&&this.cooldown<=0){
       this.dodgeDirection.copy(this.direction);
@@ -51,6 +66,6 @@ export class Player {
     }
     this.pose=dodging?'dodge':!this.grounded?'jump':this.velocity.length()>.15?'run':'idle';
     this.model.animate(dt,this.pose,this.velocity.length());
-    return {jumped,dodged};
+    return {jumped,dodged,hit:undefined as AttackData|undefined};
   }
 }

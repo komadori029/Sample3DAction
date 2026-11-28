@@ -1,60 +1,81 @@
 import * as THREE from 'three';
 import type {Game} from '../core/Game';
 import type {Scene} from '../core/SceneManager';
-import {Pad,type InputFrame} from '../input/GamepadInput';
+import type {InputFrame} from '../input/GamepadInput';
 import {Player} from '../characters/Player';
-import {CharacterModel} from '../characters/CharacterModel';
+import {EnemyAI} from '../characters/EnemyAI';
 import {ThirdPersonCamera} from '../camera/ThirdPersonCamera';
+import {inRange,separate} from '../combat/CombatSystem';
+import type {AttackData} from '../combat/AttackData';
+import {EffectManager} from '../effects/EffectManager';
+import {BattleHUD} from '../ui/BattleHUD';
 export class BattleScene implements Scene {
-  private scene=new THREE.Scene();
-  private view=new ThirdPersonCamera();
-  private renderer?:THREE.WebGLRenderer;
-  private player=new Player();
-  private enemy=new CharacterModel(true);
-  private fps=60;
-  constructor(private game:Game){}
-  enter(){
-    this.game.screen.innerHTML='<div id="battle-hud"><strong>PHASE 3 / CHARACTER TEST</strong><p>Lスティック 移動　Rスティック カメラ</p><p>× ジャンプ　○ 回避</p><p>仮操作：□ WIN　△ LOSE　OPTIONS タイトル</p><p>敵は静止・攻撃判定なし</p><span id="fps"></span></div>';
-    this.scene.background=new THREE.Color(0x10182b);
-    this.scene.add(new THREE.HemisphereLight(0xe6f6ff,0x556677,2));
-    const light=new THREE.DirectionalLight(0xffffff,2.4);light.position.set(4,8,5);this.scene.add(light);
-    const rim=new THREE.DirectionalLight(0x60bfff,1.2);rim.position.set(-5,3,-5);this.scene.add(rim);
-    const floor=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshStandardMaterial({color:0x283747}));
-    floor.rotation.x=-Math.PI/2;floor.position.y=-.01;
-    this.scene.add(floor,new THREE.GridHelper(30,30,0x42d8ec,0x25566d));
-    this.player.position.set(0,0,3);this.player.model.root.rotation.y=Math.PI;
-    this.enemy.root.position.set(0,0,-3);
-    this.scene.add(this.player.model.root,this.enemy.root);
-    for(const root of [this.player.model.root,this.enemy.root]){
-      const shadow=new THREE.Mesh(new THREE.CircleGeometry(.55,24),new THREE.MeshBasicMaterial({color:0x080d19,transparent:true,opacity:.5,depthWrite:false}));
-      shadow.rotation.x=-Math.PI/2;shadow.position.y=.012;this.scene.add(shadow);
-      shadow.name=root===this.player.model.root?'player-shadow':'enemy-shadow';
-    }
-    this.view.reset(this.player.position);
-    try{this.renderer=new THREE.WebGLRenderer({antialias:true});this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));this.game.screen.prepend(this.renderer.domElement);this.resize();}
-    catch{this.game.screen.querySelector('#battle-hud')!.insertAdjacentHTML('beforeend','<p>WebGL初期化失敗。OPTIONSでタイトルに戻る。</p>');}
+ private scene=new THREE.Scene();
+ private view=new ThirdPersonCamera();
+ private renderer?:THREE.WebGLRenderer;
+ private player=new Player();
+ private enemy=new EnemyAI();
+ private effects=new EffectManager(this.scene);
+ private hud?:BattleHUD;
+ private fps=60;
+ private resultTime=0;
+ private winner?:boolean;
+ constructor(private game:Game){}
+ enter(){
+  this.hud=new BattleHUD(this.game.screen);
+  this.scene.background=new THREE.Color(0x10182b);
+  this.scene.add(new THREE.HemisphereLight(0xe6f6ff,0x556677,2));
+  const light=new THREE.DirectionalLight(0xffffff,2.4);light.position.set(4,8,5);this.scene.add(light);
+  const rim=new THREE.DirectionalLight(0x60bfff,1.2);rim.position.set(-5,3,-5);this.scene.add(rim);
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshStandardMaterial({color:0x283747}));
+  floor.rotation.x=-Math.PI/2;floor.position.y=-.01;
+  this.scene.add(floor,new THREE.GridHelper(30,30,0x42d8ec,0x25566d));
+  this.player.position.set(0,0,3);this.player.model.root.rotation.y=Math.PI;
+  this.enemy.position.set(0,0,-3);
+  this.scene.add(this.player.model.root,this.enemy.model.root);
+  for(const name of ['player-shadow','enemy-shadow']){
+   const shadow=new THREE.Mesh(new THREE.CircleGeometry(.55,24),new THREE.MeshBasicMaterial({color:0x080d19,transparent:true,opacity:.5,depthWrite:false}));
+   shadow.rotation.x=-Math.PI/2;shadow.position.y=.012;shadow.name=name;this.scene.add(shadow);
   }
-  update(dt:number,p:InputFrame){
-    if(p.pressed(9)){this.game.title();return;}
-    if(p.pressed(Pad.square)){this.game.result(true);return;}
-    if(p.pressed(Pad.triangle)){this.game.result(false);return;}
-    this.view.input(dt,p);
-    const action=this.player.update(dt,p,this.view.yaw);
-    if(action.jumped)this.game.audio.jump();
-    if(action.dodged)this.game.audio.select();
-    this.enemy.animate(dt,'idle');
-    for(const [name,root] of [['player-shadow',this.player.model.root],['enemy-shadow',this.enemy.root]] as const){
-      const shadow=this.scene.getObjectByName(name);if(shadow){shadow.position.x=root.position.x;shadow.position.z=root.position.z;}
-    }
-    this.view.follow(dt,this.player.position);
-    if(dt>0)this.fps=this.fps*.95+.05/dt;
-    const hud=this.game.screen.querySelector('#fps');if(hud)hud.textContent='FPS (approx): '+Math.round(this.fps)+' / '+this.player.pose.toUpperCase()+(this.player.invulnerable?' / I-FRAME':'');
-    this.renderer?.render(this.scene,this.view.camera);
+  this.view.reset(this.player.position);
+  try{this.renderer=new THREE.WebGLRenderer({antialias:true});this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));this.game.screen.prepend(this.renderer.domElement);this.resize();}
+  catch{this.game.screen.querySelector('#battle-hud')!.insertAdjacentHTML('beforeend','<p>WebGL初期化失敗。OPTIONSでタイトルに戻る。</p>');}
+ }
+ private strike(from:THREE.Object3D,to:THREE.Object3D,data:AttackData,immune:boolean){
+  this.effects.slash(from,data);this.game.audio.attack(data.damage>10);
+  if(immune||!inRange(from,to,data))return false;
+  this.effects.hit(to.position);this.game.audio.hit();return true;
+ }
+ update(dt:number,p:InputFrame){
+  if(p.pressed(9)){this.game.title();return;}
+  if(this.winner!==undefined){
+   this.resultTime+=dt;
+   if(this.resultTime>=.65){this.game.result(this.winner);return;}
+  }else{
+   this.view.input(dt,p);
+   const action=this.player.update(dt,p,this.view.yaw);
+   if(action.jumped)this.game.audio.jump();if(action.dodged)this.game.audio.select();
+   const enemyHit=this.enemy.update(dt,this.player.position);
+   separate(this.player.position,this.enemy.position);
+   const playerHit=action.hit&&this.strike(this.player.model.root,this.enemy.model.root,action.hit,false);
+   const received=enemyHit&&this.strike(this.enemy.model.root,this.player.model.root,enemyHit,this.player.invulnerable);
+   if(playerHit&&action.hit)this.enemy.hp=Math.max(0,this.enemy.hp-action.hit.damage);
+   if(received&&enemyHit)this.player.hp=Math.max(0,this.player.hp-enemyHit.damage);
+   if(this.player.hp===0||this.enemy.hp===0)this.winner=this.player.hp>0;
   }
-  resize(){this.view.resize(innerWidth,innerHeight);this.renderer?.setSize(innerWidth,innerHeight);}
-  exit(){
-    const materials=new Set<THREE.Material>();
-    this.scene.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.LineSegments){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);}});
-    materials.forEach(m=>m.dispose());this.renderer?.dispose();this.renderer?.forceContextLoss();this.game.screen.replaceChildren();
+  this.effects.update(dt);
+  for(const [name,root] of [['player-shadow',this.player.model.root],['enemy-shadow',this.enemy.model.root]] as const){
+   const shadow=this.scene.getObjectByName(name);if(shadow){shadow.position.x=root.position.x;shadow.position.z=root.position.z;}
   }
+  this.view.follow(dt,this.player.position);this.view.camera.updateMatrixWorld();
+  if(dt>0)this.fps=this.fps*.95+.05/dt;
+  this.hud?.update(this.player.hp,this.enemy.hp,this.enemy.model.root,this.view.camera,'FPS '+Math.round(this.fps)+' / '+this.player.pose.toUpperCase()+(this.player.invulnerable?' / I-FRAME':'')+' / ENEMY '+this.enemy.state);
+  this.renderer?.render(this.scene,this.view.camera);
+ }
+ resize(){this.view.resize(innerWidth,innerHeight);this.renderer?.setSize(innerWidth,innerHeight);}
+ exit(){
+  this.effects.dispose();const materials=new Set<THREE.Material>();
+  this.scene.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.LineSegments){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);}});
+  materials.forEach(m=>m.dispose());this.renderer?.dispose();this.renderer?.forceContextLoss();this.game.screen.replaceChildren();
+ }
 }

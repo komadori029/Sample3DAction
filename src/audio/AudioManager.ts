@@ -36,6 +36,8 @@ export class AudioManager {
     g.gain.setValueAtTime(.1,t);g.gain.exponentialRampToValueAtTime(.001,t+duration);
     o.connect(g).connect(this.se);o.start(t);o.stop(t+duration);o.onended=()=>{o.disconnect();g.disconnect();};
   }
+  attack(heavy:boolean){this.tone(heavy?260:650,heavy?75:180,heavy?.22:.12);}
+  hit(){this.tone(180,48,.19);}
   jump(){this.tone(440,660,.15);}
   select(){this.tone(500,740,.07);}
   confirm(){this.tone(660,990,.12);}

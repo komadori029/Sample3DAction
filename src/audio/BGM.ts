@@ -5,8 +5,8 @@ export class BGM {
  private timer?:number;
  private voices=new Set<OscillatorNode>();
  constructor(private context:AudioContext,private output:GainNode){}
- start(){if(this.timer===undefined){this.next=this.context.currentTime+.05;this.timer=window.setInterval(()=>this.schedule(),40);this.schedule();}}
- setMode(mode:MusicMode){if(mode===this.mode)return;this.mode=mode;for(const o of this.voices){try{o.stop();}catch{}}this.step=0;this.next=this.context.currentTime+.035;}
+ start(){if((this.mode==='win'||this.mode==='lose')&&this.step>=4)return;if(this.timer===undefined){this.next=this.context.currentTime+.05;this.timer=window.setInterval(()=>this.schedule(),40);this.schedule();}}
+ setMode(mode:MusicMode){if(mode===this.mode)return;this.mode=mode;for(const o of this.voices){try{o.stop();}catch{}}this.step=0;this.next=this.context.currentTime+.035;this.start();}
  private note(midi:number,time:number,length:number,volume:number,type:OscillatorType='sine',cutoff=1200){
   const c=this.context,o=c.createOscillator(),g=c.createGain(),f=c.createBiquadFilter();
   o.type=type;o.frequency.value=440*Math.pow(2,(midi-69)/12);f.type='lowpass';f.frequency.value=cutoff;
@@ -20,6 +20,7 @@ export class BGM {
   while(this.next<c.currentTime+.16){
    const t=this.next,s=this.step++,i=s%16;
    if(this.mode==='win'||this.mode==='lose'){
+    if(s>=4){if(this.timer!==undefined)window.clearInterval(this.timer);this.timer=undefined;return;}
     const notes=this.mode==='win'?[60,67,72,76]:[60,55,51,48];
     if(s<notes.length)this.note(notes[s],t,s===3?.85:.30,.075,'triangle');
    }else{

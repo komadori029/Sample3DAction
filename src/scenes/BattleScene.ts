@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import type {Game} from '../core/Game';
 import type {Scene} from '../core/SceneManager';
+import {HitstopInput} from '../input/HitstopInput';
 import type {InputFrame} from '../input/GamepadInput';
 import {Player} from '../characters/Player';
 import {EnemyAI} from '../characters/EnemyAI';
 import {ThirdPersonCamera} from '../camera/ThirdPersonCamera';
-import {inRange,separate} from '../combat/CombatSystem';
+import {inRange,separate,damageHP,resolveWinner} from '../combat/CombatSystem';
 import type {AttackData} from '../combat/AttackData';
 import {EffectManager} from '../effects/EffectManager';
 import {BattleHUD} from '../ui/BattleHUD';
@@ -22,12 +23,14 @@ export class BattleScene implements Scene {
  private enemy=new EnemyAI();
  private effects=new EffectManager(this.scene);
  private hud?:BattleHUD;
+ private readonly debug=new URLSearchParams(location.search).has('debug');
+ private inputBuffer=new HitstopInput();
  private fps=60;
  private resultTime=0;
  private winner?:boolean;
  constructor(private game:Game){}
  enter(){
-  this.hud=new BattleHUD(this.game.screen);
+  this.hud=new BattleHUD(this.game.screen,this.debug);
   createCyberpunkStage(this.scene);
   this.player.position.set(0,0,3);this.player.model.root.rotation.y=Math.PI;
   this.enemy.position.set(0,0,-3);
@@ -51,18 +54,19 @@ export class BattleScene implements Scene {
   if(this.winner!==undefined){
    this.resultTime+=dt;
    if(this.resultTime>=.65){this.game.result(this.winner);return;}
-  }else if(simDt>0){
+  }else if(simDt<=0){this.inputBuffer.capture(p);
+  }else{
    this.view.input(simDt,p);
-   const action=this.player.update(simDt,p,this.view.yaw);
+   const action=this.player.update(simDt,this.inputBuffer.consume(p),this.view.yaw);
    if(action.jumped)this.game.audio.jump();if(action.dodged){this.game.audio.dodge();this.ghostTimer=0;}
    if(this.player.pose==='dodge'){this.ghostTimer-=simDt;if(this.ghostTimer<=0){this.effects.dodge(this.player.model.root);this.ghostTimer=.065;}}
    const enemyHit=this.enemy.update(simDt,this.player.position);
    separate(this.player.position,this.enemy.position);
    const playerHit=action.hit&&this.strike(this.player.model.root,this.enemy.model.root,action.hit,false);
    const received=enemyHit&&this.strike(this.enemy.model.root,this.player.model.root,enemyHit,this.player.invulnerable);
-   if(playerHit&&action.hit)this.enemy.hp=Math.max(0,this.enemy.hp-action.hit.damage);
-   if(received&&enemyHit)this.player.hp=Math.max(0,this.player.hp-enemyHit.damage);
-   if(this.player.hp===0||this.enemy.hp===0)this.winner=this.player.hp>0;
+   if(playerHit&&action.hit)this.enemy.hp=damageHP(this.enemy.hp,action.hit.damage);
+   if(received&&enemyHit)this.player.hp=damageHP(this.player.hp,enemyHit.damage);
+   this.winner=resolveWinner(this.player.hp,this.enemy.hp);
   }
   if(this.winner===undefined&&this.enemy.attack&&this.enemy.state==='WINDUP'){const a=this.enemy.attack;this.effects.telegraph(this.enemy.model.root,a.data,Math.min(1,a.elapsed/a.data.windup));}else this.effects.clearTelegraph();
   this.effects.update(dt);
@@ -72,14 +76,14 @@ export class BattleScene implements Scene {
   this.view.follow(dt,this.player.position);
   this.shake=Math.max(0,this.shake-dt*.65);if(this.shake>0){this.view.camera.position.x+=(Math.random()-.5)*this.shake;this.view.camera.position.y+=(Math.random()-.5)*this.shake;}
   this.view.camera.updateMatrixWorld();
-  if(dt>0)this.fps=this.fps*.95+.05/dt;
+  if(this.debug&&dt>0)this.fps=this.fps*.95+.05/dt;
   this.hud?.update(this.player.hp,this.enemy.hp,this.enemy.model.root,this.view.camera,'FPS '+Math.round(this.fps)+' / '+this.player.pose.toUpperCase()+(this.player.invulnerable?' / I-FRAME':'')+' / ENEMY '+this.enemy.state);
   this.renderer?.render();
  }
  resize(){this.view.resize(innerWidth,innerHeight);this.renderer?.resize(innerWidth,innerHeight);}
  exit(){
-  this.effects.dispose();const materials=new Set<THREE.Material>();
-  this.scene.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.LineSegments){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);}});
-  materials.forEach(m=>m.dispose());this.renderer?.dispose();this.game.screen.replaceChildren();
+  this.effects.dispose();const materials=new Set<THREE.Material>();const geometries=new Set<THREE.BufferGeometry>();
+  this.scene.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.LineSegments){geometries.add(o.geometry);if(o instanceof THREE.InstancedMesh)o.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);}});
+  geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());this.renderer?.dispose();this.game.screen.replaceChildren();
  }
 }

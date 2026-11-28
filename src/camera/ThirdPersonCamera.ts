@@ -6,13 +6,14 @@ export class ThirdPersonCamera {
   yaw=0;
   private pitch=.43;
   private target=new THREE.Vector3();
+  private desired=new THREE.Vector3();
   reset(position:THREE.Vector3){this.target.copy(position).add(new THREE.Vector3(0,1.1,0));this.place();}
   input(dt:number,p:InputFrame){
-    this.yaw-=p.cameraX*C.yawSpeed*dt;
+    this.yaw=THREE.MathUtils.euclideanModulo(this.yaw-p.cameraX*C.yawSpeed*dt+Math.PI,2*Math.PI)-Math.PI;
     this.pitch=THREE.MathUtils.clamp(this.pitch+p.cameraY*C.pitchSpeed*dt,C.minPitch,C.maxPitch);
   }
   follow(dt:number,position:THREE.Vector3){
-    const target=new THREE.Vector3(position.x,1.1+position.y*.6,position.z);
+    const target=this.desired.set(position.x,1.1+position.y*.6,position.z);
     this.target.lerp(target,1-Math.exp(-C.followSpeed*dt));this.place();
   }
   private place(){

@@ -8,7 +8,7 @@ export class OptionScene implements Scene {
   private selected=0;
   constructor(private game:Game){}
   enter(){
-    this.game.screen.innerHTML='<main class="menu"><p class="eyebrow">AUDIO SETTINGS</p><h1>OPTION</h1><div id="options" class="choices"></div><p class="hint">↑↓ 選択　←→ 音量調整　○ 戻る / × BACK決定</p><p class="hint">BGMは後のフェーズで実装予定。音量設定は自動保存。</p></main>';this.paint();
+    this.game.screen.innerHTML='<main class="menu"><p class="eyebrow">AUDIO SETTINGS</p><h1>OPTION</h1><div id="options" class="choices"></div><p class="hint">↑↓ 選択　←→ 音量調整　○ 戻る / × BACK決定</p><p class="hint">BGM・SEの音量設定は自動保存。</p></main>';this.paint();
   }
   private paint(){
     this.game.screen.querySelector('#options')!.innerHTML=keys.map((k,i)=>'<div class="choice volume '+(i===this.selected?'selected':'')+'"><span>'+labels[i]+'</span><meter min="0" max="100" value="'+this.game.audio.volumes[k]+'"></meter><span>'+this.game.audio.volumes[k]+'%</span></div>').join('')+'<div class="choice '+(this.selected===3?'selected':'')+'">BACK</div>';

@@ -22,8 +22,8 @@ export class Game {
     this.title();
     this.loop.start(dt=>{const p=this.input.read();const label=p.connected?'CONTROLLER CONNECTED':'コントローラーのボタンを押してください';if(connection.textContent!==label)connection.textContent=label;this.scenes.update(dt,p);});
   }
-  title(){this.scenes.change(new TitleScene(this));}
+  title(){this.audio.setMusic('title');this.scenes.change(new TitleScene(this));}
   option(){this.scenes.change(new OptionScene(this));}
-  battle(){this.scenes.change(new BattleScene(this));}
-  result(win:boolean){this.scenes.change(new ResultScene(this,win));}
+  battle(){this.audio.setMusic('battle');this.scenes.change(new BattleScene(this));}
+  result(win:boolean){this.audio.setMusic(win?'win':'lose');this.scenes.change(new ResultScene(this,win));}
 }

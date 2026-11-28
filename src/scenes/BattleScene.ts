@@ -9,10 +9,15 @@ import {inRange,separate} from '../combat/CombatSystem';
 import type {AttackData} from '../combat/AttackData';
 import {EffectManager} from '../effects/EffectManager';
 import {BattleHUD} from '../ui/BattleHUD';
+import {createCyberpunkStage} from '../stage/CyberpunkStage';
+import {BattleRenderer} from '../render/BattleRenderer';
 export class BattleScene implements Scene {
  private scene=new THREE.Scene();
  private view=new ThirdPersonCamera();
- private renderer?:THREE.WebGLRenderer;
+ private renderer?:BattleRenderer;
+ private hitstop=0;
+ private shake=0;
+ private ghostTimer=0;
  private player=new Player();
  private enemy=new EnemyAI();
  private effects=new EffectManager(this.scene);
@@ -23,13 +28,7 @@ export class BattleScene implements Scene {
  constructor(private game:Game){}
  enter(){
   this.hud=new BattleHUD(this.game.screen);
-  this.scene.background=new THREE.Color(0x10182b);
-  this.scene.add(new THREE.HemisphereLight(0xe6f6ff,0x556677,2));
-  const light=new THREE.DirectionalLight(0xffffff,2.4);light.position.set(4,8,5);this.scene.add(light);
-  const rim=new THREE.DirectionalLight(0x60bfff,1.2);rim.position.set(-5,3,-5);this.scene.add(rim);
-  const floor=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshStandardMaterial({color:0x283747}));
-  floor.rotation.x=-Math.PI/2;floor.position.y=-.01;
-  this.scene.add(floor,new THREE.GridHelper(30,30,0x42d8ec,0x25566d));
+  createCyberpunkStage(this.scene);
   this.player.position.set(0,0,3);this.player.model.root.rotation.y=Math.PI;
   this.enemy.position.set(0,0,-3);
   this.scene.add(this.player.model.root,this.enemy.model.root);
@@ -38,24 +37,26 @@ export class BattleScene implements Scene {
    shadow.rotation.x=-Math.PI/2;shadow.position.y=.012;shadow.name=name;this.scene.add(shadow);
   }
   this.view.reset(this.player.position);
-  try{this.renderer=new THREE.WebGLRenderer({antialias:true});this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));this.game.screen.prepend(this.renderer.domElement);this.resize();}
+  try{this.renderer=new BattleRenderer(this.scene,this.view.camera);this.game.screen.prepend(this.renderer.domElement);this.resize();}
   catch{this.game.screen.querySelector('#battle-hud')!.insertAdjacentHTML('beforeend','<p>WebGL初期化失敗。OPTIONSでタイトルに戻る。</p>');}
  }
  private strike(from:THREE.Object3D,to:THREE.Object3D,data:AttackData,immune:boolean){
   this.effects.slash(from,data);this.game.audio.attack(data.damage>10);
   if(immune||!inRange(from,to,data))return false;
-  this.effects.hit(to.position);this.game.audio.hit();return true;
+  const heavy=data.damage>10;this.effects.hit(to.position,heavy);this.game.audio.hit(heavy);this.hitstop=Math.max(this.hitstop,heavy?.09:.04);this.shake=Math.max(this.shake,heavy?.14:.065);return true;
  }
  update(dt:number,p:InputFrame){
   if(p.pressed(9)){this.game.title();return;}
+  const frozen=Math.min(dt,this.hitstop);this.hitstop=Math.max(0,this.hitstop-dt);const simDt=dt-frozen;
   if(this.winner!==undefined){
    this.resultTime+=dt;
    if(this.resultTime>=.65){this.game.result(this.winner);return;}
-  }else{
-   this.view.input(dt,p);
-   const action=this.player.update(dt,p,this.view.yaw);
-   if(action.jumped)this.game.audio.jump();if(action.dodged)this.game.audio.select();
-   const enemyHit=this.enemy.update(dt,this.player.position);
+  }else if(simDt>0){
+   this.view.input(simDt,p);
+   const action=this.player.update(simDt,p,this.view.yaw);
+   if(action.jumped)this.game.audio.jump();if(action.dodged){this.game.audio.dodge();this.ghostTimer=0;}
+   if(this.player.pose==='dodge'){this.ghostTimer-=simDt;if(this.ghostTimer<=0){this.effects.dodge(this.player.model.root);this.ghostTimer=.065;}}
+   const enemyHit=this.enemy.update(simDt,this.player.position);
    separate(this.player.position,this.enemy.position);
    const playerHit=action.hit&&this.strike(this.player.model.root,this.enemy.model.root,action.hit,false);
    const received=enemyHit&&this.strike(this.enemy.model.root,this.player.model.root,enemyHit,this.player.invulnerable);
@@ -63,19 +64,22 @@ export class BattleScene implements Scene {
    if(received&&enemyHit)this.player.hp=Math.max(0,this.player.hp-enemyHit.damage);
    if(this.player.hp===0||this.enemy.hp===0)this.winner=this.player.hp>0;
   }
+  if(this.winner===undefined&&this.enemy.attack&&this.enemy.state==='WINDUP'){const a=this.enemy.attack;this.effects.telegraph(this.enemy.model.root,a.data,Math.min(1,a.elapsed/a.data.windup));}else this.effects.clearTelegraph();
   this.effects.update(dt);
   for(const [name,root] of [['player-shadow',this.player.model.root],['enemy-shadow',this.enemy.model.root]] as const){
    const shadow=this.scene.getObjectByName(name);if(shadow){shadow.position.x=root.position.x;shadow.position.z=root.position.z;}
   }
-  this.view.follow(dt,this.player.position);this.view.camera.updateMatrixWorld();
+  this.view.follow(dt,this.player.position);
+  this.shake=Math.max(0,this.shake-dt*.65);if(this.shake>0){this.view.camera.position.x+=(Math.random()-.5)*this.shake;this.view.camera.position.y+=(Math.random()-.5)*this.shake;}
+  this.view.camera.updateMatrixWorld();
   if(dt>0)this.fps=this.fps*.95+.05/dt;
   this.hud?.update(this.player.hp,this.enemy.hp,this.enemy.model.root,this.view.camera,'FPS '+Math.round(this.fps)+' / '+this.player.pose.toUpperCase()+(this.player.invulnerable?' / I-FRAME':'')+' / ENEMY '+this.enemy.state);
-  this.renderer?.render(this.scene,this.view.camera);
+  this.renderer?.render();
  }
- resize(){this.view.resize(innerWidth,innerHeight);this.renderer?.setSize(innerWidth,innerHeight);}
+ resize(){this.view.resize(innerWidth,innerHeight);this.renderer?.resize(innerWidth,innerHeight);}
  exit(){
   this.effects.dispose();const materials=new Set<THREE.Material>();
   this.scene.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.LineSegments){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);}});
-  materials.forEach(m=>m.dispose());this.renderer?.dispose();this.renderer?.forceContextLoss();this.game.screen.replaceChildren();
+  materials.forEach(m=>m.dispose());this.renderer?.dispose();this.game.screen.replaceChildren();
  }
 }

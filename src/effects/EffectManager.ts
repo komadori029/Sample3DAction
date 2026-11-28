@@ -10,11 +10,12 @@ export class EffectManager {
   const material=this.material(color);const mesh=new THREE.Mesh(geometry,material);
   mesh.position.copy(position);this.scene.add(mesh);this.effects.push({object:mesh,life:duration,duration,materials:[material],velocity,expand,gravity});return mesh;
  }
+ // Ring/Circle geometry faces +Y in its XY plane; rotate +90° around X to map +Y to local forward +Z.
  slash(root:THREE.Object3D,data:AttackData){
   const heavy=data.damage>10;
   for(let i=0;i<(heavy?3:2);i++){
    const mesh=this.add(new THREE.RingGeometry(data.range*(.72+i*.075),data.range*(.81+i*.08),48,1,Math.PI/2-data.angle,data.angle*2),i===0?data.color:0xdafaff,heavy?.32:.22,root.position.clone().add(new THREE.Vector3(0,1+i*.045,0)),undefined,.5);
-   mesh.rotation.order='YXZ';mesh.rotation.x=-Math.PI/2;mesh.rotation.y=root.rotation.y; 
+   mesh.rotation.order='YXZ';mesh.rotation.x=Math.PI/2;mesh.rotation.y=root.rotation.y; 
   }
  }
  hit(position:THREE.Vector3,heavy=false){
@@ -41,7 +42,7 @@ export class EffectManager {
    const g=new THREE.Group();
    const fill=new THREE.Mesh(new THREE.CircleGeometry(data.range,48,Math.PI/2-data.angle,data.angle*2),this.material(0xff164d,.18));
    const edge=new THREE.Mesh(new THREE.RingGeometry(data.range-.07,data.range,48,1,Math.PI/2-data.angle,data.angle*2),this.material(0xff4466,.8));
-   g.add(fill,edge);g.rotation.order='YXZ';g.rotation.x=-Math.PI/2;this.scene.add(g);this.warning=g;
+   g.add(fill,edge);g.rotation.order='YXZ';g.rotation.x=Math.PI/2;this.scene.add(g);this.warning=g;
   }
   this.warning.position.copy(root.position);this.warning.position.y=.055;this.warning.rotation.y=root.rotation.y;
   const fill=this.warning.children[0] as THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;fill.material.opacity=.10+.33*progress;
